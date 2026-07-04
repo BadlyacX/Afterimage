@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
@@ -21,6 +22,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 public class MimicReactionGoal extends Goal {
@@ -34,6 +36,9 @@ public class MimicReactionGoal extends Goal {
     private static final int CAPTURE_SOUND_TICK = CAPTURE_LOOK_TICKS;
     private static final int CAPTURE_BLACKOUT_TICK = CAPTURE_SOUND_TICK + CAPTURE_ROLL_TICKS + CAPTURE_POST_ROLL_WAIT_TICKS;
     private static final int CAPTURE_TELEPORT_FALLBACK_TICK = CAPTURE_BLACKOUT_TICK + (int) Clock.SEC * 3;
+    private static final double AIM_REACH_DISTANCE = 32.0D;
+    private static final double AIM_CONE_DEGREES = 16.0D;
+    private static final int REQUIRED_AIM_TICKS = (int) (Clock.SEC / 2);
     private static final Map<UUID, MimicReactionGoal> ACTIVE_CAPTURES = new HashMap<>();
 
     private final PaleMimicEntity mimic;
@@ -41,6 +46,7 @@ public class MimicReactionGoal extends Goal {
     private boolean capturing;
     private int captureTicks;
     private boolean captureSoundPlayed;
+    private int aimTicks;
 
     public MimicReactionGoal(PaleMimicEntity mimic) {
         this.mimic = mimic;
@@ -72,6 +78,7 @@ public class MimicReactionGoal extends Goal {
         capturing = false;
         captureTicks = 0;
         captureSoundPlayed = false;
+        aimTicks = 0;
         target = null;
     }
 
@@ -87,9 +94,18 @@ public class MimicReactionGoal extends Goal {
             return;
         }
 
-        boolean seen = playerSeesMimic(target);
+        boolean aimedAt = playerSeesMimic(target);
+
+        if (aimedAt) {
+            aimTicks++;
+        } else {
+            aimTicks = 0;
+        }
+
+        boolean seen = aimTicks >= REQUIRED_AIM_TICKS;
 
         if (seen) {
+            aimTicks = 0;
             mimic.setUnseenTicks(0);
 
             if (!mimic.isTriggered()) {
@@ -127,17 +143,23 @@ public class MimicReactionGoal extends Goal {
     }
 
     private boolean playerSeesMimic(ServerPlayer player) {
+        Vec3 eyePos = player.getEyePosition();
         Vec3 look = player.getLookAngle().normalize();
+        Vec3 endPos = eyePos.add(look.scale(AIM_REACH_DISTANCE));
 
-        Vec3 toMimic = mimic.position()
-                .subtract(player.getEyePosition()).normalize();
-        double dot = look.dot(toMimic);
+        Optional<Vec3> aimHit = mimic.getBoundingBox().clip(eyePos, endPos);
+        Vec3 aimTarget = aimHit.orElseGet(() -> mimic.getBoundingBox().getCenter());
 
-        if (dot < 0.5) return false;
+        Vec3 toMimic = aimTarget.subtract(eyePos);
+        double distance = toMimic.length();
+        if (distance > AIM_REACH_DISTANCE) return false;
+
+        double angle = Math.toDegrees(Math.acos(Mth.clamp(look.dot(toMimic.normalize()), -1.0, 1.0)));
+        if (angle > AIM_CONE_DEGREES) return false;
 
         ClipContext context = new ClipContext(
-                player.getEyePosition(),
-                mimic.getEyePosition(),
+                eyePos,
+                aimTarget,
                 ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE,
                 player
