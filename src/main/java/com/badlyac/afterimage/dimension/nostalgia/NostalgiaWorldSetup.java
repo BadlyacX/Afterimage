@@ -4,6 +4,8 @@ import com.badlyac.afterimage.AfterimageMod;
 import com.badlyac.afterimage.registry.registries.ModDimensions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,10 +13,14 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Optional;
 
 @Mod.EventBusSubscriber(modid = AfterimageMod.MOD_ID)
@@ -22,7 +28,7 @@ public final class NostalgiaWorldSetup {
 
     private static final BlockPos SPAWN_XZ = new BlockPos(0, 0, 0);
     private static final int HOUSE_RADIUS = 10;
-    private static boolean structurePlaced = false;
+    private static final String MARKER_FILE_NAME = "nostalgia_house_placed.dat";
 
     @SubscribeEvent
     public static void onChangeDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
@@ -31,10 +37,32 @@ public final class NostalgiaWorldSetup {
 
         ServerLevel level = player.serverLevel();
 
-        if (!structurePlaced) {
+        if (!isHousePlaced(level)) {
             System.out.println("[Nostalgia] onChangeDimension: player arrived, placing house near player");
-            placeHouse(level, player.blockPosition());
-            structurePlaced = true;
+            if (placeHouse(level, player.blockPosition())) {
+                markHousePlaced(level);
+            }
+        }
+    }
+
+    private static Path getMarkerFile(ServerLevel level) {
+        return level.getServer()
+                .getWorldPath(LevelResource.ROOT)
+                .resolve("afterimage")
+                .resolve(MARKER_FILE_NAME);
+    }
+
+    private static boolean isHousePlaced(ServerLevel level) {
+        return Files.exists(getMarkerFile(level));
+    }
+
+    private static void markHousePlaced(ServerLevel level) {
+        Path markerFile = getMarkerFile(level);
+        try {
+            Files.createDirectories(markerFile.getParent());
+            NbtIo.writeCompressed(new CompoundTag(), markerFile.toFile());
+        } catch (IOException e) {
+            System.err.println("[Nostalgia] Failed to persist house-placed marker: " + e.getMessage());
         }
     }
 
@@ -45,7 +73,7 @@ public final class NostalgiaWorldSetup {
         System.out.println("[Nostalgia] applyTo: set spawn to " + spawnPos);
     }
 
-    private static void placeHouse(ServerLevel level, BlockPos nearPos) {
+    private static boolean placeHouse(ServerLevel level, BlockPos nearPos) {
         System.out.println("[Nostalgia] placeHouse: nearPos=" + nearPos);
 
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath("afterimage", "nostalgic_house");
@@ -54,7 +82,7 @@ public final class NostalgiaWorldSetup {
 
         if (opt.isEmpty()) {
             System.err.println("[Nostalgia] FAILED: nostalgic_house.nbt not found via StructureTemplateManager");
-            return;
+            return false;
         }
 
         StructureTemplate template = opt.get();
@@ -63,7 +91,7 @@ public final class NostalgiaWorldSetup {
 
         if (size.getX() == 0 || size.getY() == 0 || size.getZ() == 0) {
             System.err.println("[Nostalgia] FAILED: template has zero-size, .nbt may be empty");
-            return;
+            return false;
         }
 
         RandomSource random = RandomSource.create(level.getSeed());
@@ -80,7 +108,7 @@ public final class NostalgiaWorldSetup {
 
         if (groundY <= level.getMinBuildHeight()) {
             System.err.println("[Nostalgia] FAILED: groundY is at or below min build height, chunk may not be generated");
-            return;
+            return false;
         }
 
         BlockPos origin = new BlockPos(placeX, groundY, placeZ);
@@ -111,6 +139,7 @@ public final class NostalgiaWorldSetup {
         boolean success = template.placeInWorld(
                 level, origin, origin, new StructurePlaceSettings(), level.random, 2);
         System.out.println("[Nostalgia] placeInWorld result: " + success);
+        return success;
     }
 
     private static int findSolidGround(ServerLevel level, int x, int startY, int z) {
