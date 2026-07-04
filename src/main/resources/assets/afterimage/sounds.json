@@ -46,5 +46,13 @@
         "stream": false
       }
     ]
+  },
+  "nostalgia_theme": {
+    "sounds": [
+      {
+        "name": "afterimage:music/nostalgia_theme",
+        "stream": true
+      }
+    ]
   }
 }

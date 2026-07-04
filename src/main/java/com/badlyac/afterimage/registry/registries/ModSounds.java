@@ -80,4 +80,15 @@ public final class ModSounds {
                             )
                     )
             );
+
+    public static final RegistryObject<SoundEvent> NOSTALGIA_THEME =
+            SOUND_EVENTS.register(
+                    "nostalgia_theme",
+                    () -> SoundEvent.createVariableRangeEvent(
+                            ResourceLocation.fromNamespaceAndPath(
+                                    AfterimageMod.MOD_ID,
+                                    "nostalgia_theme"
+                            )
+                    )
+            );
 }

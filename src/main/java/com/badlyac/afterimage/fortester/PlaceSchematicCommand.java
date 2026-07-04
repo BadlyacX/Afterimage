@@ -25,7 +25,7 @@ public final class PlaceSchematicCommand {
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
         event.getDispatcher().register(
-            Commands.literal("placeSchematic")
+            Commands.literal("placeStructure")
                 .requires(source -> source.hasPermission(2))
                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
                     .then(Commands.argument("name", StringArgumentType.word())
@@ -43,7 +43,7 @@ public final class PlaceSchematicCommand {
         Optional<StructureTemplate> opt = AfterimageStructureLoader.load(level, name);
         if (opt.isEmpty()) {
             source.sendFailure(Component.literal(
-                    "[ForTester] Structure '" + name + "' not found in assets/afterimage/schematic/"));
+                    "[ForTester] Structure '" + name + "' not found in data/afterimage/structures/"));
             return 0;
         }
 

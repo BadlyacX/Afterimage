@@ -2,42 +2,23 @@ package com.badlyac.afterimage.util;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Optional;
 
 public final class AfterimageStructureLoader {
 
-    private static final String RESOURCE_BASE = "assets/afterimage/schematic/";
-    private static final Map<String, StructureTemplate> CACHE = new HashMap<>();
-
     public static Optional<StructureTemplate> load(ServerLevel level, String name) {
-        StructureTemplate cached = CACHE.get(name);
-        if (cached != null) return Optional.of(cached);
-
-        String path = RESOURCE_BASE + name + ".nbt";
-        try (InputStream stream = AfterimageStructureLoader.class.getClassLoader().getResourceAsStream(path)) {
-            if (stream == null) {
-                System.err.println("[Afterimage] Structure not found in classpath: " + path);
-                return Optional.empty();
-            }
-            CompoundTag tag = NbtIo.readCompressed(stream);
-            StructureTemplate template = level.getStructureManager().readStructure(tag);
-            CACHE.put(name, template);
-            return Optional.of(template);
-        } catch (IOException e) {
-            System.err.println("[Afterimage] Failed to load structure '" + name + "': " + e.getMessage());
-            return Optional.empty();
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("afterimage", name);
+        Optional<StructureTemplate> template = level.getStructureManager().get(id);
+        if (template.isEmpty()) {
+            System.err.println("[Afterimage] Structure not found in data/afterimage/structures/: " + name);
         }
+        return template;
     }
 
     /**
