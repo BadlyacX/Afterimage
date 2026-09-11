@@ -128,12 +128,6 @@ public final class NostalgiaWorldSetup {
         return success;
     }
 
-    /**
-     * 把結構腳印（含 margin）整片削平成單一高度 groundY，外圍再留一圈 TAPER_WIDTH，
-     * 高度從 groundY 漸變回原本地形高度，做出緩坡而不是直接斷崖，看起來更自然。
-     * avoidPos 周圍（玩家目前所在的那一柱）完全不補實心方塊，
-     * 避免目標高度跟玩家實際站的高度沒對齊時把玩家直接埋進土裡。
-     */
     private static void flattenArea(ServerLevel level, int placeX, int placeZ, Vec3i size, int groundY, BlockPos avoidPos) {
         int coreMinX = placeX - FLATTEN_MARGIN;
         int coreMaxX = placeX + size.getX() + FLATTEN_MARGIN;

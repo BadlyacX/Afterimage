@@ -1,7 +1,6 @@
 package com.badlyac.afterimage.monster.palemimic;
 
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -14,7 +13,6 @@ public class PlayerPathRecorder {
     private final Map<UUID, Deque<PathPoint>> historyMap = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> lastGroundMap = new ConcurrentHashMap<>();
     private static final int MAX_SIZE = 200;
-    private static final double MIN_RECORDED_MOVE_DISTANCE_SQ = 1.0E-6D;
 
     public void record(ServerPlayer player) {
         UUID id = player.getUUID();
@@ -23,19 +21,18 @@ public class PlayerPathRecorder {
                 id, k -> new ArrayDeque<>()
         );
 
-        Vec3 pos = player.position();
-
-        if (!history.isEmpty()
-                && history.getLast().pos().distanceToSqr(pos) <= MIN_RECORDED_MOVE_DISTANCE_SQ) {
-            return;
-        }
-
+        // Always record once per tick, even while the player is standing still
+        // (e.g. only turning their head). MimicFollowGoal indexes this history
+        // by tick offset (delayTicks), so skipping ticks here would desync the
+        // replay delay from real time and drop rotation-only movement entirely.
         history.addLast(new PathPoint(
-                pos,
+                player.position(),
                 player.getDeltaMovement(),
                 player.getYRot(),
+                player.getYHeadRot(),
                 player.getXRot(),
                 isJumped(player),
+                player.onGround(),
                 player.isShiftKeyDown(),
                 player.isSprinting(),
                 player.isSwimming(),

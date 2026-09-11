@@ -30,7 +30,7 @@ public class PaleMimicSpawnManager {
 
     private static final long SPAWN_CHECK_INTERVAL = Clock.MIN;
 
-    private static final double BASE_SPAWN_CHANCE = 0.20;
+    private static final double BASE_SPAWN_CHANCE = 0.32;
     private static final double DOUBLED_SPAWN_CHANCE = BASE_SPAWN_CHANCE * 2.0;
 
     private static final double SPAWN_DISTANCE = 10.0;

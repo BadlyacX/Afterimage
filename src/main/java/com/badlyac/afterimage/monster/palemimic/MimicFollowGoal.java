@@ -12,6 +12,12 @@ import java.util.EnumSet;
 
 public class MimicFollowGoal extends Goal {
 
+    // Never let the replayed position land closer than this to the player it is
+    // mimicking - once the player stops, the delayed history point eventually
+    // converges on their exact live position, and without this the mimic would
+    // walk right up and overlap them (an instant tell that it's "wrong").
+    private static final double MIN_FOLLOW_DISTANCE = 2.0D;
+
     private final PaleMimicEntity mimic;
     private final PlayerPathRecorder recorder;
 
@@ -63,29 +69,63 @@ public class MimicFollowGoal extends Goal {
     private void replay(PathPoint point) {
         mimic.getNavigation().stop();
         mimic.setDeltaMovement(point.movement());
-        mimic.moveTo(
-                point.pos().x,
-                point.pos().y,
-                point.pos().z,
-                point.yaw(),
-                point.pitch()
-        );
+
+        Vec3 desiredPos = point.pos();
+        if (target != null && !target.isRemoved()) {
+            desiredPos = keepAwayFromTarget(desiredPos, target.position());
+        }
+
+        // Intentionally NOT Entity#moveTo(...): it internally calls
+        // setOldPosAndRot(), which stomps xo/yo/zo and yRotO/xRotO to match the
+        // brand-new position/rotation every single tick. Vanilla relies on those
+        // "previous tick" fields being genuinely stale for a whole tick to (a)
+        // measure how far the mob actually moved (walk/limb-swing animation) and
+        // (b) let Mob's BodyRotationControl detect movement at all - with them
+        // wiped every tick it always thinks the mimic is standing still, fights
+        // the rotation we set below, and the walk animation never plays. Plain
+        // setPos/setYRot/setXRot leave those "old" fields alone, so the normal
+        // per-tick bookkeeping in LivingEntity#tick() sees a real delta and both
+        // systems behave the way they do for a real player.
+        mimic.setPos(desiredPos.x, desiredPos.y, desiredPos.z);
         mimic.setYRot(point.yaw());
         mimic.setXRot(point.pitch());
-        mimic.setYHeadRot(point.yaw());
-        mimic.setYBodyRot(point.yaw());
-        mimic.yRotO = point.yaw();
-        mimic.xRotO = point.pitch();
-        mimic.yHeadRotO = point.yaw();
-        mimic.yBodyRotO = point.yaw();
+        mimic.setYHeadRot(point.headYaw());
+        mimic.setOnGround(point.onGround());
+        // yBodyRot is left alone on purpose - Mob's BodyRotationControl now sees
+        // genuine movement/head-rotation deltas and turns the body naturally,
+        // the same way it would for any other mob (or a real player render).
+
         mimic.setShiftKeyDown(point.shiftKeyDown());
         mimic.setSprinting(point.sprinting());
         mimic.setSwimming(point.swimming());
         mimic.setPose(point.pose());
 
-        if (point.jumping() && mimic.onGround()) {
+        if (point.jumping()) {
             mimic.getJumpControl().jump();
         }
+    }
+
+    /**
+     * Pushes {@code desired} back along the line from {@code targetPos} so it
+     * never lands closer than {@link #MIN_FOLLOW_DISTANCE} to the player being
+     * mimicked. Used so a stationary (or just-stopped) player never gets the
+     * mimic teleported directly on top of them.
+     */
+    private Vec3 keepAwayFromTarget(Vec3 desired, Vec3 targetPos) {
+        double minDistSq = MIN_FOLLOW_DISTANCE * MIN_FOLLOW_DISTANCE;
+        if (desired.distanceToSqr(targetPos) >= minDistSq) {
+            return desired;
+        }
+
+        Vec3 direction = desired.subtract(targetPos);
+        if (direction.lengthSqr() < 1.0E-4) {
+            direction = mimic.position().subtract(targetPos);
+        }
+        if (direction.lengthSqr() < 1.0E-4) {
+            direction = new Vec3(1.0, 0.0, 0.0);
+        }
+
+        return targetPos.add(direction.normalize().scale(MIN_FOLLOW_DISTANCE));
     }
 
     private void disappear() {
