@@ -30,13 +30,11 @@ public class AfterimageClientEvent {
                 mc.level != null && mc.level.dimension() == ModDimensions.PALE_MIMIC_PLAIN_LEVEL
         );
         boolean inNostalgia = mc.level != null && mc.level.dimension() == ModDimensions.NOSTALGIA_LEVEL;
-        NostalgiaPackSwitcher.sync(inNostalgia);
         NostalgiaMusicTrigger.sync(inNostalgia);
     }
 
     @SubscribeEvent
     public static void onPlayerLogout(ClientPlayerNetworkEvent.LoggingOut event) {
-        NostalgiaPackSwitcher.sync(false);
         NostalgiaMusicTrigger.sync(false);
     }
 

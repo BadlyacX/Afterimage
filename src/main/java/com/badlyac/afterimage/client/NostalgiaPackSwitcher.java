@@ -12,6 +12,7 @@ public final class NostalgiaPackSwitcher {
 
     private static boolean active = false;
     private static boolean playerHadPackEnabled = false;
+    private static String appliedPackId = null;
 
     public static void sync(boolean inNostalgia) {
         if (inNostalgia == active) return;
@@ -22,18 +23,28 @@ public final class NostalgiaPackSwitcher {
         Collection<String> selected = new ArrayList<>(repo.getSelectedIds());
 
         if (inNostalgia) {
-            playerHadPackEnabled = selected.contains(PROGRAMMER_ART_ID);
+            // Prefer the real legacy textures when this machine actually has a
+            // legacy client jar (see LegacyTexturePackFinder); otherwise fall
+            // back to vanilla's Programmer Art like before.
+            appliedPackId = repo.isAvailable(LegacyTexturePackFinder.PACK_ID)
+                    ? LegacyTexturePackFinder.PACK_ID
+                    : PROGRAMMER_ART_ID;
+            System.out.println("[LegacyTexture] entering Nostalgia, applying pack: " + appliedPackId
+                    + " (legacy available=" + repo.isAvailable(LegacyTexturePackFinder.PACK_ID) + ")");
+
+            playerHadPackEnabled = selected.contains(appliedPackId);
             if (!playerHadPackEnabled) {
-                selected.add(PROGRAMMER_ART_ID);
+                selected.add(appliedPackId);
                 repo.setSelected(selected);
                 mc.reloadResourcePacks();
             }
         } else {
-            if (!playerHadPackEnabled && selected.contains(PROGRAMMER_ART_ID)) {
-                selected.remove(PROGRAMMER_ART_ID);
+            if (appliedPackId != null && !playerHadPackEnabled && selected.contains(appliedPackId)) {
+                selected.remove(appliedPackId);
                 repo.setSelected(selected);
                 mc.reloadResourcePacks();
             }
+            appliedPackId = null;
         }
     }
 }
